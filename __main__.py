@@ -13,6 +13,7 @@ import pulumi
 
 from oke import (
     argocd,
+    backups,
     cluster,
     identity,
     kubeconfig,
@@ -47,6 +48,14 @@ oke = cluster.create_cluster(
 # The dynamic group matches the exact instance OCIDs reported by this node
 # pool. The policy is needed before GitOps starts ESO and its ClusterSecretStore.
 vault_read_policy = identity.create_vault_read_policy(cfg, oke["node_pool"])
+
+# --------------------------------------------------------------------------- #
+# radio-db backups
+# --------------------------------------------------------------------------- #
+# The bucket and the IAM user the Barman Cloud plugin signs S3 requests as.
+# The user's Customer Secret Key is created by hand and stored in Vault, since
+# Pulumi creates no application secret.
+db_backup = backups.create_db_backup_storage(cfg)
 
 # --------------------------------------------------------------------------- #
 # Kubeconfig
@@ -127,6 +136,13 @@ pulumi.export(
     "vault_read_policy_id", vault_read_policy.id if vault_read_policy else None
 )
 pulumi.export("vault_id", cfg.vault_id)
+
+# What the ObjectStore in argo-apps needs: the bucket, and the namespace that
+# forms the S3 endpoint https://<namespace>.compat.objectstorage.<region>.oraclecloud.com.
+pulumi.export("db_backup_bucket", cfg.db_backup_bucket)
+if db_backup:
+    pulumi.export("db_backup_namespace", db_backup["namespace"])
+    pulumi.export("db_backup_user_id", db_backup["user"].id)
 
 pulumi.export("wireguard_enabled", cfg.wireguard_enabled)
 if cfg.wireguard_enabled:
