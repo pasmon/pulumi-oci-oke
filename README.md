@@ -43,6 +43,7 @@ Other allowances this design respects:
 | Block volume | 2 x 50 GB boot + 50 GB cache + 50 GB database | 200 GB |
 | Flexible Load Balancer | 1 (Envoy Gateway) | 1 |
 | VCN | 1 | 2 (Free Tier) |
+| Object Storage | `radio-db` backups, well under 1 GB | 20 GB, 50,000 API requests/month |
 
 **Block volume is at its ceiling.** Both data volumes are already at the 50 GB
 OCI Block Volume minimum, so neither can be made smaller, and two nodes need
@@ -147,6 +148,11 @@ cat my-app.private-key.pem | pulumi config set --secret argocd-github-app-privat
 # the policy is created in the tenancy root and scoped to the vault.
 pulumi config set tenancy-id ocid1.tenancy.oc1..<tenancy>
 pulumi config set vault-id ocid1.vault.oc1.eu-stockholm-1.<vault>
+
+# Optional: the bucket radio-db backs up to (see "Database backups"). Needs
+# tenancy-id. Set the email only if your identity domain requires one per user.
+pulumi config set db-backup-bucket radio-db-backups
+pulumi config set db-backup-user-email <address>
 ```
 
 Use the full `https://…git` URL rather than a `owner/repo` shorthand. Pulumi
@@ -260,6 +266,40 @@ If the $74/month ever becomes acceptable, the change is `principalType: Workload
 on the `ClusterSecretStore` plus an enhanced cluster; the policy in
 `oke/identity.py` would then be replaced by the workload-principal form.
 
+## Database backups
+
+CloudNativePG backs `radio-db` up to Object Storage through the Barman Cloud
+plugin, which `argo-apps` installs. Setting `db-backup-bucket` makes Pulumi
+create:
+
+- the bucket, Standard tier, private, unversioned, and `protect`ed so
+  `pulumi destroy` does not delete the backups;
+- an IAM user `radio-db-backup` that can hold Customer Secret Keys and no other
+  credential (no console password, API key or auth token);
+- a group `radio-db-backup` with that user in it;
+- a policy that lets the group `read buckets` and `manage objects` only where
+  `target.bucket.name` is the backup bucket.
+
+The S3 compatibility API signs with a Customer Secret Key, which an instance
+principal cannot provide, so this is the one place a user is needed. Pulumi does
+not create the key: its secret half is a credential, and Pulumi creates none.
+After `pulumi up`, make it by hand:
+
+1. Console: Identity & Security > Domains > Default > User management >
+   `radio-db-backup` > Customer secret keys > Generate secret key (Identity >
+   Users on a tenancy without identity domains). Copy the secret now; OCI shows it once. The access key
+   is listed afterwards.
+2. Store both in OCI Vault as a secret named `radio-db-backup`, holding
+   `{"ACCESS_KEY_ID": "<access key>", "ACCESS_SECRET_KEY": "<secret>"}`.
+
+`argo-apps` reads that secret with an `ExternalSecret`. The S3 endpoint is
+`https://<namespace>.compat.objectstorage.<region>.oraclecloud.com`, where the
+namespace is `pulumi stack output db_backup_namespace`.
+
+Always Free Object Storage allows 20 GB across all tiers and 50,000 API
+requests a month. `argo-apps` documents how the archive timeout and retention
+keep the backups inside both.
+
 ## Argo CD self-management
 
 Pulumi's entire involvement with Argo CD is four resources: the `argocd`
@@ -316,6 +356,7 @@ depending on a CRD that Argo CD installs lives in `argo-apps`.
 | VCN, gateway, route table, 3 subnets, 3 security lists | `radio` namespace |
 | OKE cluster and node pool | `EnvoyProxy`, `GatewayClass`, `public-gateway` |
 | IAM policy granting nodes read on the vault | `ClusterSecretStore` and `ExternalSecret`s |
+| `radio-db` backup bucket, its IAM user, group and policy | Barman Cloud plugin, `ObjectStore` |
 | | `ClusterIssuer`, `Certificate` |
 | `out/oke_kubeconfig` | `radio-audio-cache` PVC |
 | `argocd` namespace, Helm release, optional repository Secret | `k8s-monitoring` |
@@ -555,6 +596,7 @@ needed and nothing is created.
 | `oke/networking.py` | VCN, gateway, route table, security lists, subnets |
 | `oke/cluster.py` | AD and image discovery, cluster, node pool |
 | `oke/identity.py` | The IAM policy granting nodes read on the vault |
+| `oke/backups.py` | The `radio-db` backup bucket and the IAM user that writes to it |
 | `oke/kubeconfig.py` | Fetches and writes `out/oke_kubeconfig` |
 | `oke/argocd.py` | Argo CD release and the single bootstrap Application |
 | `oke/namespaces.py` | The three namespaces GitOps writes into |

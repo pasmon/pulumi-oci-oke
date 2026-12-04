@@ -147,6 +147,9 @@ class StackMocks(pulumi.runtime.Mocks):
                 "shapes": [{"shape": "VM.Standard.A1.Flex"}],
             }
 
+        if token == "oci:objectstorage/getNamespace:getNamespace":
+            return {"namespace": "testnamespace", "id": "testnamespace"}
+
         if token == "oci:containerengine/getClusterKubeConfig:getClusterKubeConfig":
             return {
                 "cluster_id": "ocid1.cluster.oc1..test",
@@ -187,6 +190,12 @@ WIREGUARD_STACK_CONFIG = {
 IDENTITY_STACK_CONFIG = {
     "tenancy-id": "ocid1.tenancy.oc1..testtenancy0000000000000000000000000000000",
     "vault-id": "ocid1.vault.oc1.eu-stockholm-1.testvault000000000000000000000",
+}
+
+
+DB_BACKUP_STACK_CONFIG = {
+    **IDENTITY_STACK_CONFIG,
+    "db-backup-bucket": "radio-db-backups",
 }
 
 
@@ -249,5 +258,13 @@ def wireguard_stack():
 def identity_stack():
     """The program loaded with the Vault access identifiers configured."""
     program = load_stack({**BASE_STACK_CONFIG, **IDENTITY_STACK_CONFIG})
+    yield program
+    unload_stack(program)
+
+
+@pytest.fixture(scope="session")
+def db_backup_stack():
+    """The program loaded with the radio-db backup bucket configured."""
+    program = load_stack({**BASE_STACK_CONFIG, **DB_BACKUP_STACK_CONFIG})
     yield program
     unload_stack(program)

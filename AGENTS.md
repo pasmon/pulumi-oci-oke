@@ -41,6 +41,7 @@ regression. `tests/test_program_wiring.py` asserts the absence.
 | `oke/networking.py` | VCN, gateways, route table, security lists, subnets |
 | `oke/cluster.py` | Availability domain and image discovery, cluster, node pool |
 | `oke/identity.py` | The node-pool dynamic group and IAM policy granting nodes read on the vault |
+| `oke/backups.py` | The radio-db backup bucket, and the IAM user, group and policy whose Customer Secret Key writes to it |
 | `oke/kubeconfig.py` | Fetches and writes `out/oke_kubeconfig` |
 | `oke/argocd.py` | Argo CD Helm release and the single bootstrap Application |
 | `oke/namespaces.py` | The three namespaces GitOps writes into |
@@ -131,6 +132,11 @@ uv run pytest -v
   every pod on a node write access; omitting the vault scope grants every vault
   in the compartment. Both are regressions the instance-principal trade depends on
   not happening.
+- **The backup user's Customer Secret Key is made by hand.** Do not add an
+  `oci.identity.CustomerSecretKey`: its secret half would land in Pulumi state
+  and break invariant 2. `tests/test_backups.py` asserts the absence. The
+  policy is scoped by `target.bucket.name`; never widen it to `manage buckets`
+  or drop the condition.
 - **The chart version is pinned in two repositories.** `ARGOCD_HELM_VERSION` here
   and `core-apps/argo-cd.yaml` in `argo-apps` describe one Helm release. They
   must match, or handing over downgrades Argo CD under the running cluster.

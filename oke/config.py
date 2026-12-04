@@ -48,6 +48,11 @@ DEFAULT_NODE_SHAPE = "VM.Standard.A1.Flex"
 # region segment is optional and the unique part may itself be empty, as in a
 # tenancy OCID. This deliberately checks shape rather than encoding: OCI signs
 # and validates the base64 payload itself.
+# OCI bucket names: letters, digits, dashes, underscores and periods, 1 to 256
+# characters. The S3 compatibility API is stricter in practice: barman-cloud
+# addresses the bucket in an s3:// URL, so this stays to the DNS-safe subset.
+BUCKET_NAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$")
+
 OCID_PATTERN = re.compile(r"^ocid1\.[a-z0-9]+\.[a-z0-9-]+(\.[a-z0-9-]+)?\..*$")
 
 
@@ -135,6 +140,13 @@ class Config:
         self.tenancy_id = self.config.get("tenancy-id")
         self.vault_id = self.config.get("vault-id")
 
+        # radio-db backups. Setting the bucket name creates the bucket and the
+        # IAM user whose Customer Secret Key the Barman Cloud plugin signs with;
+        # see oke/backups.py. The email is only needed where the tenancy's
+        # identity domain insists on one for every user.
+        self.db_backup_bucket = self.config.get("db-backup-bucket")
+        self.db_backup_user_email = self.config.get("db-backup-user-email")
+
         # Wireguard
         self.wireguard_peer_endpoint = self.config.get("wireguard-peer-endpoint")
         self.wireguard_peer_public_key = self.config.get("wireguard-peer-public-key")
@@ -189,6 +201,7 @@ class Config:
         self._validate_nodes()
         self._validate_wireguard()
         self._validate_ocids()
+        self._validate_db_backup()
 
     def _validate_cidrs(self):
         """Validate every CIDR and reject any overlap between them.
@@ -376,3 +389,26 @@ class Config:
         if (self.tenancy_id is None) != (self.vault_id is None):
             missing = "vault-id" if self.vault_id is None else "tenancy-id"
             raise ValueError(f"Set {missing} together with tenancy-id and vault-id")
+
+    def _validate_db_backup(self):
+        """Require the tenancy for backups, and a usable bucket name.
+
+        The backup user, group and policy are IAM resources and live in the
+        tenancy root, so without ``tenancy-id`` the apply would fail part-way.
+        """
+        if self.db_backup_bucket is None:
+            if self.db_backup_user_email is not None:
+                raise ValueError(
+                    "db-backup-user-email has no effect without db-backup-bucket"
+                )
+            return
+        if not BUCKET_NAME_PATTERN.match(self.db_backup_bucket):
+            raise ValueError(
+                f"db-backup-bucket {self.db_backup_bucket!r} must be 3-63 lowercase "
+                "letters, digits or dashes, so it is valid in an s3:// URL"
+            )
+        if self.tenancy_id is None:
+            raise ValueError(
+                "Set tenancy-id with db-backup-bucket: the backup user, group and "
+                "policy are created in the tenancy root"
+            )
