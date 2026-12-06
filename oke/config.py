@@ -142,8 +142,9 @@ class Config:
 
         # radio-db backups. Setting the bucket name creates the bucket and the
         # IAM user whose Customer Secret Key the Barman Cloud plugin signs with;
-        # see oke/backups.py. The email is only needed where the tenancy's
-        # identity domain insists on one for every user.
+        # see oke/backups.py. The email is required with the bucket: a tenancy
+        # with identity domains rejects a user without one, and the rejection
+        # only arrives part-way through an apply, after the bucket exists.
         self.db_backup_bucket = self.config.get("db-backup-bucket")
         self.db_backup_user_email = self.config.get("db-backup-user-email")
 
@@ -391,10 +392,14 @@ class Config:
             raise ValueError(f"Set {missing} together with tenancy-id and vault-id")
 
     def _validate_db_backup(self):
-        """Require the tenancy for backups, and a usable bucket name.
+        """Require the tenancy, an email and a usable bucket name for backups.
 
         The backup user, group and policy are IAM resources and live in the
         tenancy root, so without ``tenancy-id`` the apply would fail part-way.
+        The email is required for the same reason: identity domains, which
+        every new tenancy has, refuse to create a user without a primary email
+        (``primaryEmailNotSpecified``), and nothing at plan time can tell an
+        identity-domain tenancy from a legacy one.
         """
         if self.db_backup_bucket is None:
             if self.db_backup_user_email is not None:
@@ -411,4 +416,10 @@ class Config:
             raise ValueError(
                 "Set tenancy-id with db-backup-bucket: the backup user, group and "
                 "policy are created in the tenancy root"
+            )
+        email = (self.db_backup_user_email or "").strip()
+        if "@" not in email:
+            raise ValueError(
+                "Set db-backup-user-email with db-backup-bucket: identity domains "
+                "refuse to create the backup user without a primary email"
             )

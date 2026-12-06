@@ -196,6 +196,7 @@ IDENTITY_STACK_CONFIG = {
 DB_BACKUP_STACK_CONFIG = {
     **IDENTITY_STACK_CONFIG,
     "db-backup-bucket": "radio-db-backups",
+    "db-backup-user-email": "ops@example.com",
 }
 
 
