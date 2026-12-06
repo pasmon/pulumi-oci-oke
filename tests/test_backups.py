@@ -52,12 +52,32 @@ class TestConfig:
 
     def test_requires_tenancy(self):
         with pytest.raises(ValueError, match="tenancy-id"):
-            build_config(db_backup_bucket="radio-db-backups")
+            build_config(
+                db_backup_bucket="radio-db-backups",
+                db_backup_user_email="ops@example.com",
+            )
+
+    @pytest.mark.parametrize("email", [None, "", "   ", "not-an-address"])
+    def test_requires_an_email(self, email):
+        # Identity domains reject a user without one, but only mid-apply,
+        # after the bucket and group already exist.
+        with pytest.raises(ValueError, match="db-backup-user-email"):
+            build_config(
+                tenancy_id=TENANCY,
+                vault_id=VAULT,
+                db_backup_bucket="radio-db-backups",
+                db_backup_user_email=email,
+            )
 
     @pytest.mark.parametrize("name", ["Radio", "ab", "radio_db", "-radio", "a.b.c"])
     def test_rejects_names_unsafe_in_an_s3_url(self, name):
         with pytest.raises(ValueError, match="db-backup-bucket"):
-            build_config(tenancy_id=TENANCY, vault_id=VAULT, db_backup_bucket=name)
+            build_config(
+                tenancy_id=TENANCY,
+                vault_id=VAULT,
+                db_backup_bucket=name,
+                db_backup_user_email="ops@example.com",
+            )
 
     def test_email_without_bucket_is_rejected(self):
         with pytest.raises(ValueError, match="db-backup-user-email"):

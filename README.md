@@ -150,7 +150,8 @@ pulumi config set tenancy-id ocid1.tenancy.oc1..<tenancy>
 pulumi config set vault-id ocid1.vault.oc1.eu-stockholm-1.<vault>
 
 # Optional: the bucket radio-db backs up to (see "Database backups"). Needs
-# tenancy-id. Set the email only if your identity domain requires one per user.
+# tenancy-id and an email for the backup user; identity domains reject a user
+# without one.
 pulumi config set db-backup-bucket radio-db-backups
 pulumi config set db-backup-user-email <address>
 ```
@@ -275,7 +276,12 @@ create:
 - the bucket, Standard tier, private, unversioned, and `protect`ed so
   `pulumi destroy` does not delete the backups;
 - an IAM user `radio-db-backup` that can hold Customer Secret Keys and no other
-  credential (no console password, API key or auth token);
+  credential (no console password, API key or auth token). It needs
+  `db-backup-user-email`: identity domains refuse to create a user without a
+  primary email, and `pulumi preview` fails if it is unset rather than leaving
+  the apply half done. Use an address you receive mail at; a plus-address of
+  your own keeps it distinct from your login, should the domain require unique
+  emails;
 - a group `radio-db-backup` with that user in it;
 - a policy that lets the group `read buckets` and `manage objects` only where
   `target.bucket.name` is the backup bucket.
