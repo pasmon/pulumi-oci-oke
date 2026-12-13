@@ -26,7 +26,7 @@ import pulumi_kubernetes as k8s
 ARGOCD_NAMESPACE = "argocd"
 ARGOCD_HELM_REPO = "https://argoproj.github.io/argo-helm"
 ARGOCD_HELM_CHART = "argo-cd"
-ARGOCD_HELM_VERSION = "8.3.3"
+ARGOCD_HELM_VERSION = "10.20.4"
 
 
 def build_repository_secret_string_data(
