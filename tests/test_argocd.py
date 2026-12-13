@@ -19,7 +19,7 @@ class TestChartConstants:
 
     def test_chart_and_version(self):
         assert argocd.ARGOCD_HELM_CHART == "argo-cd"
-        assert argocd.ARGOCD_HELM_VERSION == "8.3.3"
+        assert argocd.ARGOCD_HELM_VERSION == "10.20.4"
 
     def test_repo_is_the_upstream_chart_repository(self):
         assert argocd.ARGOCD_HELM_REPO == "https://argoproj.github.io/argo-helm"

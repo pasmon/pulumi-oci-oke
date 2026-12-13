@@ -118,7 +118,7 @@ class TestArgoCdExposure:
 
     def test_chart_coordinates_are_pinned(self, pulumi_stack):
         assert argocd.ARGOCD_HELM_CHART == "argo-cd"
-        assert argocd.ARGOCD_HELM_VERSION == "8.3.3"
+        assert argocd.ARGOCD_HELM_VERSION == "10.20.4"
         assert argocd.ARGOCD_NAMESPACE == "argocd"
         # Loading the stack at all proves the pinned coordinates are accepted.
         assert pulumi_stack.argocd_resources is not None
