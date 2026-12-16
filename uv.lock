@@ -585,7 +585,7 @@ wheels = [
 
 [[package]]
 name = "pulumi-kubernetes"
-version = "4.35.1"
+version = "4.35.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "packaging" },
@@ -593,9 +593,9 @@ dependencies = [
     { name = "requests" },
     { name = "semver" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c7/97/19d72b6f21dabd3ecea760e98f740271996cfde864b57e7184942a59fd8d/pulumi_kubernetes-4.35.1.tar.gz", hash = "sha256:f6234aa639299cb5fa5eace7ab153aa569b68a3190546d834ca6d73f88b8142b", size = 2214587, upload-time = "2026-12-03T23:46:39.869Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b6/7f/f4970aa520423ebf18bb581b605d9db6dc5737795fe2343f9bd6c07545b8/pulumi_kubernetes-4.35.2.tar.gz", hash = "sha256:2f301977cd48cb97c1f27f6aa524ee1385cdd4a2fb88fc8cf2abbe786f76cce3", size = 2214460, upload-time = "2026-12-09T19:34:16.964Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/73/27/9c9eaa7ebcb90b10c957df1498a8b8e7eec8253bb18f17ba4bfe0c94c8c1/pulumi_kubernetes-4.35.1-py3-none-any.whl", hash = "sha256:10aa9dcdb0d8c73a5a256c54f87f248aec1c8fb693f504585a4b66d18fa2ede2", size = 3421996, upload-time = "2026-12-03T23:46:38.28Z" },
+    { url = "https://files.pythonhosted.org/packages/81/29/b030e2f03eec11bd867c8998404c55f3aaca88f04535ac120db3d509f166/pulumi_kubernetes-4.35.2-py3-none-any.whl", hash = "sha256:495a7e1d97870da0d3908bb14b55ad5f8c76c55d42ab067899c3d49c2bfa0d9b", size = 3421995, upload-time = "2026-12-09T19:34:14.749Z" },
 ]
 
 [[package]]
@@ -635,7 +635,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "pulumi" },
-    { name = "pulumi-kubernetes", specifier = "==4.35.1" },
+    { name = "pulumi-kubernetes", specifier = "==4.35.2" },
     { name = "pulumi-oci" },
 ]
 
