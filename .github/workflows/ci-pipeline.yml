@@ -1,44 +1,147 @@
 name: CI Pipeline
 
+# Each change runs only the checks that can tell it something, and all of them
+# at once, as one matrix job per check. The first check to fail cancels the
+# rest (fail-fast), and a new push cancels the run for the push before it.
+# To re-run after a failure, use "Re-run failed jobs": it also re-runs the
+# checks the failure cancelled. Changes reach main through PRs that already
+# ran these checks, so there is no second run on main.
+#
+# What runs for what:
+#   Python code (**.py)              syntax, lint, pylint, test
+#   pyproject.toml, uv.lock          lint, pylint, test
+#   .pylintrc                        pylint
+#   workflows                        actionlint
+#   this file                        everything
+#   docs (*.md), anything else       nothing: the workflow does not start
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
+    paths:
+      - "**.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".pylintrc"
+      - ".github/**"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
-  test:
-    name: Lint, Syntax Check & Test
+  changes:
+    runs-on: ubuntu-slim
+    # paths-filter lists the pull request's changed files through the API.
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      checks: ${{ steps.plan.outputs.checks }}
+    steps:
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            python:
+              - "**.py"
+            deps:
+              - "pyproject.toml"
+              - "uv.lock"
+            pylintrc:
+              - ".pylintrc"
+            workflows:
+              - ".github/workflows/**"
+              - ".github/actionlint.yaml"
+            ci:
+              - ".github/workflows/ci-pipeline.yml"
+
+      - name: Pick the checks this change needs
+        id: plan
+        env:
+          PYTHON: ${{ steps.filter.outputs.python }}
+          DEPS: ${{ steps.filter.outputs.deps }}
+          PYLINTRC: ${{ steps.filter.outputs.pylintrc }}
+          WORKFLOWS: ${{ steps.filter.outputs.workflows }}
+          CI: ${{ steps.filter.outputs.ci }}
+        shell: bash
+        run: |
+          any() { for v in "$@"; do [ "$v" = true ] && return 0; done; return 1; }
+          checks=()
+          add() { checks+=("{\"task\":\"$1\"}"); }
+          # A change to this file runs every check, so the new wiring is proven.
+          if any "$PYTHON" "$CI"; then add syntax; fi
+          # pyproject.toml holds the ruff and bandit config, uv.lock their versions.
+          if any "$PYTHON" "$DEPS" "$CI"; then add lint; fi
+          if any "$PYTHON" "$DEPS" "$PYLINTRC" "$CI"; then add pylint; fi
+          if any "$PYTHON" "$DEPS" "$CI"; then add test; fi
+          if any "$WORKFLOWS" "$CI"; then add actionlint; fi
+          json="[$(IFS=,; echo "${checks[*]}")]"
+          echo "checks=$json" >> "$GITHUB_OUTPUT"
+          echo "Checks: $json"
+
+  check:
+    needs: changes
+    if: ${{ needs.changes.outputs.checks != '[]' }}
+    name: ${{ matrix.task }}
     runs-on: ubuntu-latest
+    strategy:
+      # The first failing check cancels every other one still running.
+      fail-fast: true
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.checks) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up uv
+        if: matrix.task != 'actionlint'
         uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 
       - name: Set up Python
+        if: matrix.task != 'actionlint'
         run: uv python install 3.14
 
-      - name: Install dependencies
-        run: uv sync --locked
-
+      # Standard library only, so no dependencies to install.
       - name: Syntax check
-        run: uv run python -m compileall -q __main__.py oke tests
+        if: matrix.task == 'syntax'
+        run: uv run --no-project python -m compileall -q __main__.py oke tests
 
+      # Ruff, Black and Bandit need only the dev group, not the Pulumi
+      # providers, which are most of the install.
       - name: Lint with Ruff
-        run: uv run ruff check .
+        if: matrix.task == 'lint'
+        run: uv run --locked --only-group dev ruff check .
 
       - name: Format check with Black
-        run: uv run black --check .
-
-      - name: Lint with Pylint
-        run: uv run pylint __main__.py oke tests
+        if: matrix.task == 'lint'
+        run: uv run --locked --only-group dev black --check .
 
       - name: Security check with Bandit
-        run: uv run bandit -c pyproject.toml -r . -x ./tests -x ./.venv
+        if: matrix.task == 'lint'
+        run: uv run --locked --only-group dev bandit -c pyproject.toml -r . -x ./tests -x ./.venv
+
+      # Pylint and the tests import the Pulumi SDKs, so they need everything.
+      - name: Install dependencies
+        if: matrix.task == 'pylint' || matrix.task == 'test'
+        run: uv sync --locked
+
+      - name: Lint with Pylint
+        if: matrix.task == 'pylint'
+        run: uv run pylint __main__.py oke tests
 
       - name: Run Unit Tests
+        if: matrix.task == 'test'
         run: uv run pytest -v
+
+      # Pinned so a new linter release cannot change the result of an
+      # unchanged commit. The Go toolchain comes with the runner image.
+      - name: Lint workflows
+        if: matrix.task == 'actionlint'
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
